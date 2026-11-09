@@ -2,7 +2,7 @@ import { ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform } from 'class-transformer'
 
 export class BiochemicalIndicatorListQueryDto {
-  @ApiPropertyOptional({ example: '5.5' })
+  @ApiPropertyOptional({ example: '5' })
   indicatorConcentration?: string;
 }
 
