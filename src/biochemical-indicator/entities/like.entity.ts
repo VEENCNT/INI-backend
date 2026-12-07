@@ -1,17 +1,19 @@
-import { 
-  Entity, 
-  PrimaryGeneratedColumn, 
-  Column, 
-  ManyToOne, 
-  JoinColumn, 
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
   Unique,
-  type Relation
+  Index,
+  type Relation,
 } from 'typeorm';
 import { User } from './user.entity.js';
 import { BiochemicalIndicator } from './biochemical-indicator.entity.js';
 
 @Entity('likes')
 @Unique(['userId', 'indicatorId'])
+@Index('idx_likes_indicator', ['indicatorId'])
 export class Like {
   @PrimaryGeneratedColumn({ name: 'like_id' })
   likeId: number;
@@ -26,7 +28,9 @@ export class Like {
   @JoinColumn({ name: 'user_id' })
   user: Relation<User>;
 
-  @ManyToOne(() => BiochemicalIndicator, (indicator) => indicator.likes, { onDelete: 'CASCADE' })
+  @ManyToOne(() => BiochemicalIndicator, (indicator) => indicator.likes, {
+    onDelete: 'CASCADE',
+  })
   @JoinColumn({ name: 'indicator_id' })
   indicator: Relation<BiochemicalIndicator>;
 }

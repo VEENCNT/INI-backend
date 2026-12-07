@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BiochemicalIndicatorModule } from './biochemical-indicator/biochemical-indicator.module.js';
 import { MinioModule } from './minio/minio.module.js';
+import { RedisModule } from './redis/redis.module.js';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { MinioModule } from './minio/minio.module.js';
         synchronize: false,
       }),
     }),
+    RedisModule,
     MinioModule,
     BiochemicalIndicatorModule,
   ],

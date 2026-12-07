@@ -1,17 +1,26 @@
-import { 
-  Injectable, 
-  NotFoundException, 
-  BadRequestException, 
-  ForbiddenException 
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { LessThanOrEqual, MoreThan, MoreThanOrEqual, Repository, Not } from 'typeorm';
+import { LessThanOrEqual, MoreThanOrEqual, Repository } from 'typeorm';
 
 import { User } from './entities/user.entity.js';
 import { BiochemicalIndicator } from './entities/biochemical-indicator.entity.js';
 import { Like } from './entities/like.entity.js';
 
-import { formatBiochemicalIndicatorResponse } from './dto/biochemical-indicator-response.dto.js';
+import {
+  formatBiochemicalIndicatorResponse,
+  PaginatedBiochemicalIndicatorResponseDto,
+} from './dto/biochemical-indicator-response.dto.js';
+
+/** Размер страницы по умолчанию для GET /api/biochemical-indicators */
+export const DEFAULT_PAGE_SIZE = 20;
+/** Жёсткое ограничение количества карточек на странице (защита бэкенда) */
+export const MAX_PAGE_SIZE = 100;
+/** Жёсткое ограничение номера страницы (защита от абсурдного OFFSET) */
+export const MAX_PAGE = 1_000_000;
 
 @Injectable()
 export class BiochemicalIndicatorService {
@@ -26,17 +35,32 @@ export class BiochemicalIndicatorService {
     private readonly likeRepository: Repository<Like>,
   ) {}
 
+  /**
+   * Список опубликованных показателей с фильтрацией и пагинацией.
+   * Возвращает не только срез данных, но и общее количество записей,
+   * чтобы фронтенд мог построить компонент пагинации.
+   */
   async getBiochemicalIndicatorsList(
     userId: number | null,
-    indicatorConcentration?: string
-  ) {
+    indicatorConcentration?: string,
+    page: number = 1,
+    limit: number = DEFAULT_PAGE_SIZE,
+  ): Promise<PaginatedBiochemicalIndicatorResponseDto> {
+    const safePage = Number.isFinite(page)
+      ? Math.min(MAX_PAGE, Math.max(1, Math.trunc(page)))
+      : 1;
+    const safeLimit = Number.isFinite(limit)
+      ? Math.min(MAX_PAGE_SIZE, Math.max(1, Math.trunc(limit)))
+      : DEFAULT_PAGE_SIZE;
+
     const searchedConcentration = indicatorConcentration
       ? parseFloat(indicatorConcentration)
       : undefined;
 
-    const isConcentrationValid = searchedConcentration !== undefined && !isNaN(searchedConcentration);
+    const isConcentrationValid =
+      searchedConcentration !== undefined && !isNaN(searchedConcentration);
 
-    const where: any = {
+    const where = {
       status: 'FORMED',
       ...(isConcentrationValid && {
         lowerReferenceLimit: LessThanOrEqual(searchedConcentration),
@@ -44,70 +68,32 @@ export class BiochemicalIndicatorService {
       }),
     };
 
-    const indicators = await this.indicatorRepository.find({
+    const [indicators, total] = await this.indicatorRepository.findAndCount({
       where,
       relations: { likes: true },
       order: { indicatorId: 'DESC' },
+      skip: (safePage - 1) * safeLimit,
+      take: safeLimit,
     });
 
-    return indicators.map((item) => formatBiochemicalIndicatorResponse(item, userId));
-  }
-
-  async getBiochemicalIndicatorFeed(
-    userId: number | null,
-    indicatorId?: number, 
-    next?: string
-  ) {
-    const currentIndicatorId = indicatorId ?? 0;
-    let indicator: BiochemicalIndicator | null = null;
-
-    if (next === 'true') {
-      indicator = await this.indicatorRepository.findOne({
-        where: {
-          status: 'FORMED',
-          indicatorId: MoreThan(currentIndicatorId),
-        },
-        order: { indicatorId: 'ASC' },
-        relations: { likes: true },
-      });
-
-      if (!indicator) {
-        indicator = await this.indicatorRepository.findOne({
-          where: { status: 'FORMED' },
-          order: { indicatorId: 'ASC' },
-          relations: { likes: true },
-        });
-      }
-    } else if (indicatorId) {
-      indicator = await this.indicatorRepository.findOne({
-        where: {
-          indicatorId: currentIndicatorId,
-          status: 'FORMED',
-        },
-        relations: { likes: true },
-      });
-    } else {
-      indicator = await this.indicatorRepository.findOne({
-        where: { status: 'FORMED' },
-        order: { indicatorId: 'ASC' },
-        relations: { likes: true },
-      });
-    }
-
-    if (!indicator) {
-      throw new NotFoundException();
-    }
-
-    return formatBiochemicalIndicatorResponse(indicator, userId);
+    return {
+      data: indicators.map((item) =>
+        formatBiochemicalIndicatorResponse(item, userId),
+      ),
+      total,
+      page: safePage,
+      limit: safeLimit,
+      totalPages: Math.ceil(total / safeLimit),
+    };
   }
 
   async findBiochemicalIndicatorDraft(userId: number) {
     const draft = await this.indicatorRepository.findOne({
       where: { creatorId: userId, status: 'CREATED' },
-      relations: {likes: true}
+      relations: { likes: true },
     });
 
-    return formatBiochemicalIndicatorResponse(draft, userId);;
+    return formatBiochemicalIndicatorResponse(draft, userId);
   }
 
   async createBiochemicalIndicatorDraft(
@@ -137,7 +123,8 @@ export class BiochemicalIndicatorService {
       });
     }
 
-    const savedIndicatorDraft = await this.indicatorRepository.save(indicatorDraft);
+    const savedIndicatorDraft =
+      await this.indicatorRepository.save(indicatorDraft);
     return formatBiochemicalIndicatorResponse(savedIndicatorDraft, userId);
   }
 
@@ -156,23 +143,23 @@ export class BiochemicalIndicatorService {
     }
 
     indicatorDraft.description = description ?? indicatorDraft.description;
-    indicatorDraft.lowerReferenceLimit = lowerReferenceLimit ?? indicatorDraft.lowerReferenceLimit;
-    indicatorDraft.upperReferenceLimit = upperReferenceLimit ?? indicatorDraft.upperReferenceLimit;
+    indicatorDraft.lowerReferenceLimit =
+      lowerReferenceLimit ?? indicatorDraft.lowerReferenceLimit;
+    indicatorDraft.upperReferenceLimit =
+      upperReferenceLimit ?? indicatorDraft.upperReferenceLimit;
 
     indicatorDraft.status = 'FORMED';
     indicatorDraft.formedAt = new Date();
 
-    const savedIndicatorDraft = await this.indicatorRepository.save(indicatorDraft);
+    const savedIndicatorDraft =
+      await this.indicatorRepository.save(indicatorDraft);
     return formatBiochemicalIndicatorResponse(savedIndicatorDraft, userId);
   }
 
-  async deleteBiochemicalIndicator(
-    userId: number,
-    indicatorId: number
-  ) {
+  async deleteBiochemicalIndicator(userId: number, indicatorId: number) {
     const indicator = await this.indicatorRepository.findOne({
       where: { indicatorId },
-      relations: {likes: true}
+      relations: { likes: true },
     });
 
     if (!indicator || indicator.status === 'DELETED') {
@@ -191,12 +178,12 @@ export class BiochemicalIndicatorService {
 
   async likeBiochemicalIndicator(
     userId: number,
-    indicatorId: number, 
-    isLike: number
+    indicatorId: number,
+    isLike: number,
   ) {
     const indicator = await this.indicatorRepository.findOne({
       where: { indicatorId, status: 'FORMED' },
-      relations: { likes: true }
+      relations: { likes: true },
     });
 
     if (!indicator) {

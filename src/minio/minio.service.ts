@@ -1,5 +1,5 @@
 import 'multer';
-import { Injectable, OnModuleInit, InternalServerErrorException } from '@nestjs/common';
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as Minio from 'minio';
 import * as crypto from 'crypto';
@@ -21,7 +21,7 @@ export class MinioService {
       secretKey: this.configService.get<string>('MINIO_SECRET_KEY')!,
     });
 
-    this.initializeBucket();
+    void this.initializeBucket();
   }
 
   private async initializeBucket() {
@@ -40,22 +40,27 @@ export class MinioService {
     try {
       const ext = path.extname(file.originalname);
       const fileName = `${crypto.randomUUID()}${ext.toLowerCase()}`;
-      
+
       await this.minioClient.putObject(
         this.bucketName,
         fileName,
         file.buffer,
         file.size,
-        { 'Content-Type': file.mimetype }
+        { 'Content-Type': file.mimetype },
       );
 
-      const protocol = this.configService.get<string>('MINIO_USE_SSL') === 'true' ? 'https' : 'http';
+      const protocol =
+        this.configService.get<string>('MINIO_USE_SSL') === 'true'
+          ? 'https'
+          : 'http';
       const endpoint = this.configService.get<string>('MINIO_ENDPOINT');
       const port = this.configService.get<number>('MINIO_PORT');
-      
+
       return `${protocol}://${endpoint}:${port}/${this.bucketName}/${fileName}`;
-    } catch (error) {
-      throw new InternalServerErrorException('Ошибка при загрузке файла в MinIO');
+    } catch {
+      throw new InternalServerErrorException(
+        'Ошибка при загрузке файла в MinIO',
+      );
     }
   }
 }

@@ -1,3 +1,4 @@
+import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
@@ -6,13 +7,21 @@ import session from 'express-session';
 
 import { createClient } from 'redis';
 import { RedisStore } from 'connect-redis';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger'
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // Преобразование и валидация query/body по DTO (например, page и limit)
+  app.useGlobalPipes(
+    new ValidationPipe({
+      transform: true,
+      whitelist: false,
+    }),
+  );
+
   const redisClient = createClient({
-    url: process.env.REDIS_URL ?? 'redis://localhost:6379'
+    url: process.env.REDIS_URL ?? 'redis://localhost:6379',
   });
 
   await redisClient.connect().catch(console.error);
@@ -43,4 +52,4 @@ async function bootstrap() {
   await app.listen(process.env.PORT ?? 4000);
 }
 
-bootstrap();
+void bootstrap();
