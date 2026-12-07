@@ -48,50 +48,6 @@ export class BiochemicalIndicatorResponseDto {
   likesCount: number;
 }
 
-export class PaginatedBiochemicalIndicatorResponseDto {
-  @ApiProperty({
-    type: [BiochemicalIndicatorResponseDto],
-    description: 'Карточки текущей страницы',
-  })
-  data: BiochemicalIndicatorResponseDto[];
-
-  @ApiProperty({
-    example: 100007,
-    description: 'Общее количество записей, подходящих под фильтр',
-  })
-  total: number;
-
-  @ApiProperty({ example: 1, description: 'Текущая страница' })
-  page: number;
-
-  @ApiProperty({ example: 20, description: 'Размер страницы' })
-  limit: number;
-
-  @ApiProperty({ example: 5001, description: 'Общее количество страниц' })
-  totalPages: number;
-}
-
-export class BiochemicalIndicatorFeedResponseDto extends BiochemicalIndicatorResponseDto {
-  @ApiProperty({
-    example: 1,
-    description: 'Порядковый номер карточки в текущей ленте (1..100)',
-  })
-  feedPosition: number;
-
-  @ApiProperty({
-    example: 100,
-    description: 'Количество карточек в текущей ленте',
-  })
-  feedTotal: number;
-
-  @ApiProperty({
-    example: 1,
-    description:
-      'Номер текущей ленты (после 100 карточек начинается следующая)',
-  })
-  feedBatch: number;
-}
-
 export function formatBiochemicalIndicatorResponse(
   indicator: BiochemicalIndicator | null,
   currentUserId: number | null,

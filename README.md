@@ -40,7 +40,7 @@
 
 | № | Метод | URL Эндпоинт | Параметры / Тело | HTTP Код | Описание |
 | --- | --- | --- | --- | --- | --- |
-| **1** | `GET` | `/api/biochemical-indicators` | Query: `indicatorConcentration`, `page`, `limit` | `200 OK` | Список опубликованных услуг с фильтрацией, пагинацией и признаком `isOwner`. Возвращает `{ data, total, page, limit, totalPages }`. |
+| **1** | `GET` | `/api/biochemical-indicators` | Query: `indicatorConcentration`, `page`, `limit` | `200 OK` | Список опубликованных услуг с фильтрацией, пагинацией и признаком `isOwner`. Возвращает массив карточек. |
 | **2** | `POST` | `/api/biochemical-indicators/draft` | `multipart/form-data`: `title`, `description`, `lowerReferenceLimit`, `upperReferenceLimit`, `image`, `video` | `201 Created` | Создание или обновление черновика. Загружает файлы в MinIO и генерирует ссылки.|
 | **3** | `GET` | `/api/biochemical-indicators/draft` | — | `200 OK` | Получение черновика текущего пользователя. Возвращает объект услуги или дефолтную структуру со значениями `null`/`""`.|
 | **4** | `PUT` | `/api/biochemical-indicators/draft/publish` | — | `200 OK` | Публикация черновика (перевод из статуса `CREATED` в `FORMED` и фиксирование `formedAt`).|
@@ -59,7 +59,7 @@
 В рамках дополнительного задания реализованы все части, относящиеся к бэкенду:
 
 1. **Генерация большого количества данных** — в БД добавлено **100 000+ услуг** (биохимических показателей).
-2. **Пагинация на бэкенде** — `page`/`limit` с ограничением размера страницы, возврат `total`/`totalPages`.
+2. **Пагинация на бэкенде** — `page`/`limit` с ограничением размера страницы, ответ — массив карточек;
 3. **Индексы в БД** — индексы под фильтрацию/сортировку, скрипты включения/отключения и замер разницы во времени запроса.
 4. **Лента из 100 карточек в Redis** — для гостя и авторизованного пользователя; карточки не повторяются внутри ленты, после 100 просмотров формируется новая лента.
 
@@ -136,8 +136,8 @@ SELECT status, count(*) FROM biochemical_indicators GROUP BY status;
 Изменены:
 
 - [`biochemical-indicator-query.dto.ts`](src/biochemical-indicator/dto/biochemical-indicator-query.dto.ts) — `page`, `limit` с валидацией (`page >= 1`, `1 <= limit <= 100`);
-- [`biochemical-indicator.service.ts`](src/biochemical-indicator/biochemical-indicator.service.ts) — `findAndCount` + `skip`/`take`, возврат `{ data, total, page, limit, totalPages }`;
-- [`biochemical-indicator-response.dto.ts`](src/biochemical-indicator/dto/biochemical-indicator-response.dto.ts) — `PaginatedBiochemicalIndicatorResponseDto`;
+- [`biochemical-indicator.service.ts`](src/biochemical-indicator/biochemical-indicator.service.ts) — `find` + `skip`/`take`, возврат массива карточек текущей страницы;
+- [`biochemical-indicator-response.dto.ts`](src/biochemical-indicator/dto/biochemical-indicator-response.dto.ts) — DTO карточки показателя;
 - [`main.ts`](src/main.ts) — глобальный `ValidationPipe({ transform: true })`, чтобы query-параметры превращались в числа и валидировались;
 - [`biochemical-indicator.controller.ts`](src/biochemical-indicator/biochemical-indicator.controller.ts) — прокидывание `page`/`limit`.
 
@@ -147,33 +147,29 @@ SELECT status, count(*) FROM biochemical_indicators GROUP BY status;
 GET /api/biochemical-indicators?page=1&limit=5
 ```
 
-Ответ (сокращён):
+Ответ — массив карточек (сокращён):
 
 ```json
-{
-  "data": [
-    {
-      "indicatorId": 100018,
-      "title": "Низкий Тиреотропный гормон (100007)",
-      "description": "Регулятор работы щитовидной железы. Уровень: низкий.",
-      "lowerReferenceLimit": 486.04,
-      "upperReferenceLimit": 543.37,
-      "imageUrl": "http://localhost:9000/media/...png",
-      "videoUrl": "http://localhost:9000/media/...mp4",
-      "creatorId": 3,
-      "createdAt": "2024-01-10T17:24:21.267Z",
-      "formedAt": "2024-01-11T05:54:21.267Z",
-      "isOwner": 0,
-      "isLiked": 0,
-      "likesCount": 0
-    }
-  ],
-  "total": 100006,
-  "page": 1,
-  "limit": 5,
-  "totalPages": 20002
-}
+[
+  {
+    "indicatorId": 100018,
+    "title": "Низкий Тиреотропный гормон (100007)",
+    "description": "Регулятор работы щитовидной железы. Уровень: низкий.",
+    "lowerReferenceLimit": 486.04,
+    "upperReferenceLimit": 543.37,
+    "imageUrl": "http://localhost:9000/media/...png",
+    "videoUrl": "http://localhost:9000/media/...mp4",
+    "creatorId": 3,
+    "createdAt": "2024-01-10T17:24:21.267Z",
+    "formedAt": "2024-01-11T05:54:21.267Z",
+    "isOwner": 0,
+    "isLiked": 0,
+    "likesCount": 0
+  }
+]
 ```
+
+Поля `total`, `page`, `limit`, `totalPages` и обёртка `{ data }` убраны — ответ это просто массив карточек (как было до перехода на пагинацию с метаданными). Наличие следующей страницы клиент может определить по `data.length === limit` (или показывать кнопку «Далее», пока страница не вернула пустой массив).
 
 Пример с существующим фильтром по концентрации:
 
@@ -182,7 +178,7 @@ curl "http://localhost:4000/api/biochemical-indicators?indicatorConcentration=12
 ```
 
 ```text
-total=1508, page=76, limit=20, totalPages=76, data=8
+8 карточек (последняя страница отфильтрованного списка)
 ```
 
 Ограничения на бэкенде (проверено):
@@ -193,7 +189,7 @@ total=1508, page=76, limit=20, totalPages=76, data=8
 - значения по умолчанию: `page=1`, `limit=20`;
 - даже при прямом вызове сервиса `limit` дополнительно зажимается в диапазон 1–100 (`MAX_PAGE_SIZE`), а `page` — в 1..1 000 000.
 
-Страница за пределами (`page=99999`) возвращает пустой `data` и корректные `total`/`totalPages`.
+Страница за пределами (`page=99999`) возвращает пустой массив `[]`.
 
 ## 3. Индексы в БД
 
@@ -227,7 +223,7 @@ npm run benchmark:indexes
 | --- | --- | --- | --- |
 | `count(*)` при фильтре 120 ед. | **3.40 мс** (Bitmap Index Scan) | 17.72 мс (Seq Scan) | x5.2 |
 | `count(*)` при фильтре 4800 ед. | **3.75 мс** (Bitmap Index Scan) | 18.62 мс (Seq Scan) | x5.0 |
-| `count(*)` при фильтре 120 ед. как в `findAndCount` (`DISTINCT` + `LEFT JOIN likes`) | **3.48 мс** | 18.89 мс | x5.4 |
+| `count(*)` с `DISTINCT` + `LEFT JOIN likes` (демонстрация индекса `likes`) | **3.48 мс** | 18.89 мс | x5.4 |
 | Выборка всех карточек под фильтром 120 ед. | **2.98 мс** (Bitmap Heap Scan) | 21.94 мс (Seq Scan) | x7.4 |
 
 Замер через сам API (медиана из 7 запросов):
@@ -238,7 +234,7 @@ npm run benchmark:indexes
 | `GET /api/biochemical-indicators?indicatorConcentration=120&page=1&limit=20` | 10.5 мс | 25.1 мс |
 | `GET /api/biochemical-indicators?indicatorConcentration=120&page=76&limit=20` | 8.6 мс | 20.7 мс |
 
-> Примечание: запрос первой страницы с `ORDER BY indicator_id DESC LIMIT 20` и так быстро находится по первичному ключу, поэтому главный выигрыш индексов виден на `count(*)` (который всегда выполняется при пагинации) и на полной фильтрованной выборке. Это честный результат замеров.
+> Примечание: запрос первой страницы с `ORDER BY indicator_id DESC LIMIT 20` и так быстро находится по первичному ключу, поэтому главный выигрыш индексов виден на запросах с фильтром по границам нормы (`count(*)` и полная фильтрованная выборка). Это честный результат замеров.
 
 ### Ручная демонстрация «включить/отключить индекс»
 
@@ -274,11 +270,9 @@ WHERE status = 'FORMED'
 - `owner`:
   - `guest:<sessionID>` — для гостя (сессия `connect.sid`, cookie выдаётся при первом запросе ленты);
   - `user:<user_id>` — для авторизованного пользователя.
-- `GET /feed` — текущая карточка; `GET /feed?next=true` — следующая. Когда просмотрены все 100, при следующем `next=true` формируется **новая лента #2** и выдаётся её карточка с позицией 1.
+- `GET /feed` — текущая карточка; `GET /feed?next=true` — следующая. Когда просмотрены все 100, при следующем `next=true` формируется **новая лента #2** и выдаётся её первая карточка.
 - Если карточку удалили между запросами, она пропускается и выдаётся следующая.
 - Изменения курсора сериализуются через Redis-блокировку `biochemical:feed:<owner>:lock`, поэтому параллельные `next=true` не выдают одну и ту же карточку (проверено 6 одновременными запросами).
-
-Дополнительные поля ответа ленты: `feedPosition` (1..100), `feedTotal` (100), `feedBatch` (номер ленты).
 
 ### Показать набор 100 карточек в Redis
 
@@ -310,9 +304,9 @@ npm run feed:show
 
 ### Что проверено
 
-- лента содержит 100 карточек, все `indicatorId` уникальны, позиции строго 1..100;
-- 100 последовательных запросов с `next=true` выдали позиции 1..100, а 101-й запрос вернул `feedBatch=2, feedPosition=1` (новая лента из 100 новых случайных карточек);
-- 6 параллельных `next=true` для одной ленты выдали разные позиции 2..7 (гонки нет);
+- лента содержит 100 карточек, все `indicatorId` уникальны, позиции в Redis-списке строго 1..100 (видно в `npm run feed:show`);
+- 100 последовательных запросов с `next=true` проходят всю ленту, а следующий запрос начинает новую ленту (видно по содержимому Redis: `batch` увеличился, список карточек заменился);
+- 6 параллельных `next=true` вернули разные карточки (гонки нет);
 - лента гостя (по cookie сессии) и лента авторизованного пользователя (после `POST /api/auth/login`) работают независимо;
 - данные ленты лежат в Redis, TTL ~24 часа.
 
@@ -320,10 +314,10 @@ npm run feed:show
 
 Бэкенд изменил контракт, поэтому в React-приложении нужно:
 
-1. **Список услуг**: `GET /api/biochemical-indicators` теперь возвращает не массив, а `{ data, total, page, limit, totalPages }`. В Redux-слайсе хранить `currentPage` и `totalPages`, в thunk передавать `page` и `limit: 20`.
-2. **Компонент пагинации** (`Pagination.tsx`) — как в примере из методички: `First`/`Prev`/`Next`/`Last` + номера страниц, `disabled` на границах.
-3. **Фильтр по концентрации** — `indicatorConcentration` передаётся вместе с `page`/`limit`; при смене фильтра сбрасывать `currentPage` на 1.
-4. **Лента**: карточка теперь содержит `feedPosition`/`feedTotal`/`feedBatch`; для перехода к следующей — `GET /feed?next=true`. Запросы ленты должны идти с cookie (например, `credentials: 'include'`), иначе у гостя каждая карточка будет из новой ленты.
+1. **Список услуг**: `GET /api/biochemical-indicators` возвращает просто массив карточек — без `total`, `page`, `limit`, `totalPages` и без обёртки `{ data }`. В Redux-слайсе достаточно хранить текущую страницу и размер страницы; для кнопки «Далее» можно ориентироваться на `indicators.length === limit` или на пустой массив.
+2. **Компонент пагинации** — «Назад»/«Далее» по факту наличия данных; номера страниц и общее количество страниц больше не приходят с бэкенда.
+3. **Фильтр по концентрации** — `indicatorConcentration` передаётся вместе с `page`/`limit`; при смене фильтра сбрасывать страницу на 1.
+4. **Лента**: карточка приходит без `feedPosition`/`feedTotal`/`feedBatch` — это обычный объект показателя; для перехода к следующей — `GET /feed?next=true`. Запросы ленты должны идти с cookie (например, `credentials: 'include'`), иначе у гостя каждая карточка будет из новой ленты.
 5. **Индексы**: на фронтенде ничего менять не нужно — эффект виден по времени ответа API. Для скриншота «до/после» удобно использовать `npm run indexes:drop` / `npm run indexes:create`.
 
 ## Изменённые и добавленные файлы
@@ -331,10 +325,10 @@ npm run feed:show
 **Бэкенд:**
 
 - `src/biochemical-indicator/biochemical-indicator.controller.ts` — пагинация, лента;
-- `src/biochemical-indicator/biochemical-indicator.service.ts` — пагинация `findAndCount`;
+- `src/biochemical-indicator/biochemical-indicator.service.ts` — пагинация `find` + `skip`/`take`;
 - `src/biochemical-indicator/feed.service.ts` — лента в Redis;
 - `src/biochemical-indicator/dto/biochemical-indicator-query.dto.ts` — `page`, `limit`;
-- `src/biochemical-indicator/dto/biochemical-indicator-response.dto.ts` — DTO пагинации и ленты;
+- `src/biochemical-indicator/dto/biochemical-indicator-response.dto.ts` — DTO списка;
 - `src/biochemical-indicator/entities/*.entity.ts` — индексы;
 - `src/redis/redis.module.ts`, `src/redis/redis.service.ts` — Redis-клиент;
 - `src/app.module.ts`, `src/main.ts` — подключение RedisModule и `ValidationPipe`;
@@ -354,8 +348,8 @@ npm run feed:show
 
 В рамках дополнительного задания в бэкенд добавлена поддержка больших объёмов данных и ленты в Redis:
 
-- в БД сгенерировано **100 007 услуг** (100 006 в статусе `FORMED`), пагинация ограничена 100 карточками на страницу и возвращает `total`/`totalPages`;
-- созданы индексы под фильтрацию по границам нормы и сортировку; замеры `EXPLAIN ANALYZE` показали ускорение запроса подсчёта `total` с 17.7 мс до 3.4 мс (в ~5 раз), полной фильтрованной выборки — с 21.9 мс до 3.0 мс (в ~7 раз); на уровне API фильтрованный запрос ускорился с 25.1 мс до 10.5 мс;
+- в БД сгенерировано **100 007 услуг** (100 006 в статусе `FORMED`), пагинация ограничена 100 карточками на страницу (ответ API — массив карточек);
+- созданы индексы под фильтрацию по границам нормы и сортировку; замеры `EXPLAIN ANALYZE` показали ускорение демонстрационного запроса подсчёта с 17.7 мс до 3.4 мс (в ~5 раз), полной фильтрованной выборки — с 21.9 мс до 3.0 мс (в ~7 раз); на уровне API фильтрованный запрос ускорился с 25.1 мс до 10.5 мс;
 - для каждой сессии (гость — по `sessionID`, пользователь — по `user_id`) в Redis формируется лента из 100 случайных неповторяющихся карточек с порядковыми номерами; после просмотра 100 карточек формируется новая лента; TTL ленты — 24 часа; параллельные запросы не дублируют карточки;
 - пагинация на фронтенде реализуется по описанному контракту API (фронтенд находится в отдельном репозитории).
 
@@ -363,7 +357,7 @@ npm run feed:show
 
 Диаграммы в репозитории бэкенда не хранятся, но при их обновлении нужно отразить:
 
-- у `GET /api/biochemical-indicators` появились query-параметры `page`/`limit` и ответ `{ data, total, page, limit, totalPages }`;
+- у `GET /api/biochemical-indicators` появились query-параметры `page`/`limit`, ответ — массив карточек;
 - новый компонент **Redis** и эндпоинты ленты (`GET /feed`, `GET /feed?next=true`), хранение ленты `biochemical:feed:*`;
 - индексы `idx_biochemical_indicators_*` и `idx_likes_indicator` на ER-диаграмме;
 - последовательность: клиент → API → Redis (лента/сессия) → PostgreSQL (карточки, лайки).

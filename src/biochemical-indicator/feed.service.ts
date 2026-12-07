@@ -10,7 +10,7 @@ import { DataSource, Repository } from 'typeorm';
 import { BiochemicalIndicator } from './entities/biochemical-indicator.entity.js';
 import { RedisService } from '../redis/redis.service.js';
 import {
-  BiochemicalIndicatorFeedResponseDto,
+  BiochemicalIndicatorResponseDto,
   formatBiochemicalIndicatorResponse,
 } from './dto/biochemical-indicator-response.dto.js';
 
@@ -69,7 +69,7 @@ export class FeedService {
     ownerKey: string,
     currentUserId: number | null,
     next: boolean,
-  ): Promise<BiochemicalIndicatorFeedResponseDto> {
+  ): Promise<BiochemicalIndicatorResponseDto> {
     return this.withFeedLock(ownerKey, () =>
       this.getFeedCardUnlocked(ownerKey, currentUserId, next),
     );
@@ -79,7 +79,7 @@ export class FeedService {
     ownerKey: string,
     currentUserId: number | null,
     next: boolean,
-  ): Promise<BiochemicalIndicatorFeedResponseDto> {
+  ): Promise<BiochemicalIndicatorResponseDto> {
     let state = await this.readState(ownerKey);
 
     if (!state) {
@@ -113,14 +113,7 @@ export class FeedService {
 
         if (indicator) {
           await this.touch(ownerKey);
-          return Object.assign(
-            formatBiochemicalIndicatorResponse(indicator, currentUserId),
-            {
-              feedPosition: state.cursor + 1,
-              feedTotal: state.total,
-              feedBatch: state.batch,
-            },
-          );
+          return formatBiochemicalIndicatorResponse(indicator, currentUserId);
         }
       }
 

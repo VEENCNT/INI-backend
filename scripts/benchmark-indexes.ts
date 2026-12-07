@@ -56,7 +56,7 @@ const concentrationCount = `SELECT count(*)::int AS n
    AND lower_reference_limit <= $2
    AND upper_reference_limit >= $2`;
 
-/** Такой count генерирует TypeORM findAndCount при relations: { likes: true } */
+/** Демонстрационный count с DISTINCT + LEFT JOIN likes (оценивает и индекс likes) */
 const concentrationCountWithLikes = `SELECT count(DISTINCT i.indicator_id)::int AS n
   FROM biochemical_indicators i
   LEFT JOIN likes l ON l.indicator_id = i.indicator_id
@@ -66,21 +66,21 @@ const concentrationCountWithLikes = `SELECT count(DISTINCT i.indicator_id)::int 
 
 const QUERIES: BenchmarkQuery[] = [
   {
-    name: 'Количество карточек (total) при фильтре 120 ед. (нижняя граница)',
+    name: 'Подсчёт карточек при фильтре 120 ед. (нижняя граница)',
     sql: concentrationCount,
     params: ['FORMED', 120],
     countSql: concentrationCount,
     countParams: ['FORMED', 120],
   },
   {
-    name: 'Количество карточек (total) при фильтре 4800 ед. (верхняя граница)',
+    name: 'Подсчёт карточек при фильтре 4800 ед. (верхняя граница)',
     sql: concentrationCount,
     params: ['FORMED', 4800],
     countSql: concentrationCount,
     countParams: ['FORMED', 4800],
   },
   {
-    name: 'Количество карточек (total) при фильтре 120 ед., как в findAndCount (DISTINCT + LEFT JOIN likes)',
+    name: 'Подсчёт карточек при фильтре 120 ед., DISTINCT + LEFT JOIN likes',
     sql: concentrationCountWithLikes,
     params: ['FORMED', 120],
     countSql: concentrationCount,

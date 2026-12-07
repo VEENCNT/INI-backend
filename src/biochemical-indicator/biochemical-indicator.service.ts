@@ -11,8 +11,8 @@ import { BiochemicalIndicator } from './entities/biochemical-indicator.entity.js
 import { Like } from './entities/like.entity.js';
 
 import {
+  BiochemicalIndicatorResponseDto,
   formatBiochemicalIndicatorResponse,
-  PaginatedBiochemicalIndicatorResponseDto,
 } from './dto/biochemical-indicator-response.dto.js';
 
 /** Размер страницы по умолчанию для GET /api/biochemical-indicators */
@@ -37,15 +37,15 @@ export class BiochemicalIndicatorService {
 
   /**
    * Список опубликованных показателей с фильтрацией и пагинацией.
-   * Возвращает не только срез данных, но и общее количество записей,
-   * чтобы фронтенд мог построить компонент пагинации.
+   * Возвращает массив карточек текущей страницы; total/page/limit/totalPages
+   * фронтенду не нужны и не отдаются.
    */
   async getBiochemicalIndicatorsList(
     userId: number | null,
     indicatorConcentration?: string,
     page: number = 1,
     limit: number = DEFAULT_PAGE_SIZE,
-  ): Promise<PaginatedBiochemicalIndicatorResponseDto> {
+  ): Promise<BiochemicalIndicatorResponseDto[]> {
     const safePage = Number.isFinite(page)
       ? Math.min(MAX_PAGE, Math.max(1, Math.trunc(page)))
       : 1;
@@ -68,7 +68,7 @@ export class BiochemicalIndicatorService {
       }),
     };
 
-    const [indicators, total] = await this.indicatorRepository.findAndCount({
+    const indicators = await this.indicatorRepository.find({
       where,
       relations: { likes: true },
       order: { indicatorId: 'DESC' },
@@ -76,15 +76,9 @@ export class BiochemicalIndicatorService {
       take: safeLimit,
     });
 
-    return {
-      data: indicators.map((item) =>
-        formatBiochemicalIndicatorResponse(item, userId),
-      ),
-      total,
-      page: safePage,
-      limit: safeLimit,
-      totalPages: Math.ceil(total / safeLimit),
-    };
+    return indicators.map((item) =>
+      formatBiochemicalIndicatorResponse(item, userId),
+    );
   }
 
   async findBiochemicalIndicatorDraft(userId: number) {

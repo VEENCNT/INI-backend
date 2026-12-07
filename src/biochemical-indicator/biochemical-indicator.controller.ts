@@ -30,11 +30,7 @@ import { MinioService } from '../minio/minio.service.js';
 import { Authenticated } from '../auth/auth.decorator.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 
-import {
-  BiochemicalIndicatorFeedResponseDto,
-  BiochemicalIndicatorResponseDto,
-  PaginatedBiochemicalIndicatorResponseDto,
-} from './dto/biochemical-indicator-response.dto.js';
+import { BiochemicalIndicatorResponseDto } from './dto/biochemical-indicator-response.dto.js';
 import {
   CreateBiochemicalIndicatorDraftDto,
   PublishBiochemicalIndicatorDto,
@@ -64,7 +60,7 @@ export class BiochemicalIndicatorController {
   @ApiOperation({
     summary: 'Получить список показателей (с пагинацией и фильтрацией)',
   })
-  @ApiOkResponse({ type: PaginatedBiochemicalIndicatorResponseDto })
+  @ApiOkResponse({ type: BiochemicalIndicatorResponseDto, isArray: true })
   async getBiochemicalIndicatorsList(
     @CurrentUser() userId: number | null,
     @Query() query: BiochemicalIndicatorListQueryDto,
@@ -82,7 +78,7 @@ export class BiochemicalIndicatorController {
     summary:
       'Получить карточку ленты (100 карточек в Redis, с порядковыми номерами)',
   })
-  @ApiOkResponse({ type: BiochemicalIndicatorFeedResponseDto })
+  @ApiOkResponse({ type: BiochemicalIndicatorResponseDto })
   async getBiochemcialIndicatorFeed(
     @CurrentUser() userId: number | null,
     @Query() query: BiochemicalIndicatorFeedQueryDto,
