@@ -11,7 +11,6 @@ import {
   UseInterceptors,
   UploadedFiles,
   ParseIntPipe,
-  NotFoundException,
 } from '@nestjs/common';
 
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
@@ -34,7 +33,6 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import {
   BiochemicalIndicatorFeedResponseDto,
   BiochemicalIndicatorResponseDto,
-  FeedSessionResponseDto,
   PaginatedBiochemicalIndicatorResponseDto,
 } from './dto/biochemical-indicator-response.dto.js';
 import {
@@ -77,30 +75,6 @@ export class BiochemicalIndicatorController {
       query.page,
       query.limit,
     );
-  }
-
-  @Get('feed/session')
-  @ApiOperation({ summary: 'Показать 100 карточек текущей ленты из Redis' })
-  @ApiOkResponse({ type: FeedSessionResponseDto })
-  async getBiochemicalIndicatorFeedSession(
-    @CurrentUser() userId: number | null,
-    @Req() req: SessionRequest,
-  ) {
-    const ownerKey = this.resolveFeedOwnerKey(userId, req);
-
-    let snapshot = await this.feedService.getFeedSnapshot(ownerKey);
-
-    // Если лента ещё не сформирована — формируем её при первом обращении
-    if (!snapshot) {
-      await this.feedService.getFeedCard(ownerKey, userId, false);
-      snapshot = await this.feedService.getFeedSnapshot(ownerKey);
-    }
-
-    if (!snapshot) {
-      throw new NotFoundException('Лента не сформирована');
-    }
-
-    return snapshot;
   }
 
   @Get('feed')

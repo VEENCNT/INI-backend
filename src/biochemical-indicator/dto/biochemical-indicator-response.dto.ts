@@ -92,41 +92,6 @@ export class BiochemicalIndicatorFeedResponseDto extends BiochemicalIndicatorRes
   feedBatch: number;
 }
 
-export class FeedSessionCardDto {
-  @ApiProperty({ example: 1, description: 'Порядковый номер карточки в ленте' })
-  position: number;
-
-  @ApiProperty({ example: 42, description: 'Идентификатор показателя' })
-  indicatorId: number;
-}
-
-export class FeedSessionResponseDto {
-  @ApiProperty({
-    example: 'guest',
-    enum: ['guest', 'user'],
-    description: 'Тип владельца ленты (без раскрытия идентификатора сессии)',
-  })
-  ownerType: 'guest' | 'user';
-
-  @ApiProperty({ example: 1, description: 'Номер текущей ленты' })
-  batch: number;
-
-  @ApiProperty({
-    example: 0,
-    description: 'Индекс текущей карточки (0 = первая)',
-  })
-  cursor: number;
-
-  @ApiProperty({ example: 100, description: 'Количество карточек в ленте' })
-  total: number;
-
-  @ApiProperty({
-    type: [FeedSessionCardDto],
-    description: 'Содержимое ленты в Redis',
-  })
-  cards: FeedSessionCardDto[];
-}
-
 export function formatBiochemicalIndicatorResponse(
   indicator: BiochemicalIndicator | null,
   currentUserId: number | null,

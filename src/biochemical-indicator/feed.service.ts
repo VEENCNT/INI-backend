@@ -11,7 +11,6 @@ import { BiochemicalIndicator } from './entities/biochemical-indicator.entity.js
 import { RedisService } from '../redis/redis.service.js';
 import {
   BiochemicalIndicatorFeedResponseDto,
-  FeedSessionResponseDto,
   formatBiochemicalIndicatorResponse,
 } from './dto/biochemical-indicator-response.dto.js';
 
@@ -131,37 +130,6 @@ export class FeedService {
     throw new ServiceUnavailableException(
       'Не удалось сформировать ленту карточек',
     );
-  }
-
-  /**
-   * Содержимое ленты из Redis: 100 карточек с порядковыми номерами.
-   */
-  async getFeedSnapshot(
-    ownerKey: string,
-  ): Promise<FeedSessionResponseDto | null> {
-    const state = await this.readState(ownerKey);
-
-    if (!state) {
-      return null;
-    }
-
-    const ids = await this.redisService
-      .getClient()
-      .lRange(this.cardsKey(ownerKey), 0, -1);
-
-    // Просмотр ленты в интерфейсе тоже продлевает её жизнь
-    await this.touch(ownerKey);
-
-    return {
-      ownerType: ownerKey.startsWith('user:') ? 'user' : 'guest',
-      batch: state.batch,
-      cursor: state.cursor,
-      total: state.total,
-      cards: ids.map((id, index) => ({
-        position: index + 1,
-        indicatorId: Number(id),
-      })),
-    };
   }
 
   private stateKey(ownerKey: string): string {

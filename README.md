@@ -46,12 +46,11 @@
 | **4** | `PUT` | `/api/biochemical-indicators/draft/publish` | — | `200 OK` | Публикация черновика (перевод из статуса `CREATED` в `FORMED` и фиксирование `formedAt`).|
 | **5** | `GET` | `/api/biochemical-indicators/feed` | — | `200 OK` | Текущая (первая) карточка ленты. Лента из 100 карточек хранится в Redis и формируется при первом запросе.|
 | **6** | `GET` | `/api/biochemical-indicators/feed` | Query: `next=true` | `200 OK` | Следующая карточка ленты. После просмотра 100 карточек формируется новая лента из 100 карточек.|
-| **7** | `GET` | `/api/biochemical-indicators/feed/session` | — | `200 OK` | Показать 100 карточек текущей ленты из Redis с порядковыми номерами.|
-| **8** | `POST` | `/api/biochemical-indicators/:id/like` | Path: `id` и Body: `{ "like": 1 }` или `{ "like": 0 }` | `201 Created` | Установка (`1`) или снятие (`0`) лайка текущим пользователем.|
-| **9** | `DELETE` | `/api/biochemical-indicators/:id` | Path: `id` | `200 OK` | Мягкое удаление (Soft Delete). Доступно только создателю услуги.|
-| **10** | `POST` | `/api/auth/register` | Body: `{ "login", "passwordHash" }` | `201 Created` | Регистрация нового пользователя.|
-| **11** | `POST` | `/api/auth/login` | Body: `{ "login", "passwordHash" }` | `201 Created` | Аутентификация (заглушка).|
-| **12** | `POST` | `/api/auth/logout` | — | `201 Created` | Деавторизация (заглушка).|
+| **7** | `POST` | `/api/biochemical-indicators/:id/like` | Path: `id` и Body: `{ "like": 1 }` или `{ "like": 0 }` | `201 Created` | Установка (`1`) или снятие (`0`) лайка текущим пользователем.|
+| **8** | `DELETE` | `/api/biochemical-indicators/:id` | Path: `id` | `200 OK` | Мягкое удаление (Soft Delete). Доступно только создателю услуги.|
+| **9** | `POST` | `/api/auth/register` | Body: `{ "login", "passwordHash" }` | `201 Created` | Регистрация нового пользователя.|
+| **10** | `POST` | `/api/auth/login` | Body: `{ "login", "passwordHash" }` | `201 Created` | Аутентификация (заглушка).|
+| **11** | `POST` | `/api/auth/logout` | — | `201 Created` | Деавторизация (заглушка).|
 
 ---
 
@@ -278,7 +277,6 @@ WHERE status = 'FORMED'
 - `GET /feed` — текущая карточка; `GET /feed?next=true` — следующая. Когда просмотрены все 100, при следующем `next=true` формируется **новая лента #2** и выдаётся её карточка с позицией 1.
 - Если карточку удалили между запросами, она пропускается и выдаётся следующая.
 - Изменения курсора сериализуются через Redis-блокировку `biochemical:feed:<owner>:lock`, поэтому параллельные `next=true` не выдают одну и ту же карточку (проверено 6 одновременными запросами).
-- `GET /feed/session` — показывает все 100 карточек текущей ленты из Redis (удобно для демонстрации и проверки). Идентификатор сессии в ответ не попадает — только `ownerType` (`guest`/`user`).
 
 Дополнительные поля ответа ленты: `feedPosition` (1..100), `feedTotal` (100), `feedBatch` (номер ленты).
 
@@ -310,25 +308,6 @@ npm run feed:show
      97. 75848    98. 4464     99. 50290   100. 56422
 ```
 
-Или через API:
-
-```bash
-curl -b cookies.txt http://localhost:4000/api/biochemical-indicators/feed/session
-```
-
-```json
-{
-  "ownerType": "guest",
-  "batch": 1,
-  "cursor": 0,
-  "total": 100,
-  "cards": [
-    { "position": 1, "indicatorId": 60360 },
-    { "position": 2, "indicatorId": 66707 }
-  ]
-}
-```
-
 ### Что проверено
 
 - лента содержит 100 карточек, все `indicatorId` уникальны, позиции строго 1..100;
@@ -351,7 +330,7 @@ curl -b cookies.txt http://localhost:4000/api/biochemical-indicators/feed/sessio
 
 **Бэкенд:**
 
-- `src/biochemical-indicator/biochemical-indicator.controller.ts` — пагинация, лента, `/feed/session`;
+- `src/biochemical-indicator/biochemical-indicator.controller.ts` — пагинация, лента;
 - `src/biochemical-indicator/biochemical-indicator.service.ts` — пагинация `findAndCount`;
 - `src/biochemical-indicator/feed.service.ts` — лента в Redis;
 - `src/biochemical-indicator/dto/biochemical-indicator-query.dto.ts` — `page`, `limit`;
@@ -385,6 +364,6 @@ curl -b cookies.txt http://localhost:4000/api/biochemical-indicators/feed/sessio
 Диаграммы в репозитории бэкенда не хранятся, но при их обновлении нужно отразить:
 
 - у `GET /api/biochemical-indicators` появились query-параметры `page`/`limit` и ответ `{ data, total, page, limit, totalPages }`;
-- новый компонент **Redis** и эндпоинты ленты (`GET /feed`, `GET /feed?next=true`, `GET /feed/session`), хранение ленты `biochemical:feed:*`;
+- новый компонент **Redis** и эндпоинты ленты (`GET /feed`, `GET /feed?next=true`), хранение ленты `biochemical:feed:*`;
 - индексы `idx_biochemical_indicators_*` и `idx_likes_indicator` на ER-диаграмме;
 - последовательность: клиент → API → Redis (лента/сессия) → PostgreSQL (карточки, лайки).
